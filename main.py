@@ -133,8 +133,8 @@ def _solve_instance(board_rows, pieces):
                 if deg == 0:
                     break
         cell = best_cell
-        # Try placements covering the cell.
-        for t, mask in cover[cell]:
+        # Try placements covering the cell (impossible if no free neighbours).
+        for t, mask in (cover[cell] if best_deg else ()):
             if counts[t] == 0 or mask & occ:
                 continue
             counts[t] -= 1
