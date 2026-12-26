@@ -107,8 +107,10 @@ def _solve_instance(board_rows, pieces):
                 mm |= 1 << (r * w + c + 1)
             nbr_mask.append(mm)
 
+    not_blocked = full & ~blocked
+
     def free_cells_mask(occ):
-        return (~occ) & full & ~blocked
+        return (~occ) & not_blocked
 
     def dfs(occ, remaining_pieces, remaining_free):
         if remaining_pieces == 0:
