@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Tetromino packing: bitmask DFS, dead-end-first branching.
+
+Reads a file of concatenated instances (R C K, R board rows, one line
+of K piece letters) and writes one packing per instance, in order.
+The board is a Python int bitmask; precomputed placements cover each
+free cell. DFS picks the free cell with the fewest free neighbours
+(dead ends first), tries placements covering it, then leaving it
+empty. Pieces of the same letter are interchangeable: remaining
+counts per letter are tracked and piece names assigned in input order.
+"""
+
+import os
+import sys
+
+# Tetromino shapes as (dr, dc) cell offsets, drawn one way up each:
+# I xxxx; O xx/xx; T xxx/.x.; S .xx/xx.; Z xx./.xx; J x../xxx; L ..x/xxx
+SHAPES = {
+    'I': [(0, 0), (0, 1), (0, 2), (0, 3)],
+    'O': [(0, 0), (0, 1), (1, 0), (1, 1)],
+    'T': [(0, 0), (0, 1), (0, 2), (1, 1)],
+    'S': [(0, 1), (0, 2), (1, 0), (1, 1)],
+    'Z': [(0, 0), (0, 1), (1, 1), (1, 2)],
+    'J': [(0, 0), (1, 0), (1, 1), (1, 2)],
+    'L': [(0, 2), (1, 0), (1, 1), (1, 2)],
+}
+TYPES = 'IOTSZJL'
+
+
+def _rotations(cells):
+    """All distinct rotations (0/90/180/270) of a shape, normalized."""
+    seen = set()
+    out = []
+    cur = cells
+    for _ in range(4):
+        norm = tuple(sorted((r - min(r for r, _ in cur),
+                             c - min(c for _, c in cur)) for r, c in cur))
+        if norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+        cur = [(c, -r) for r, c in cur]
+    return out
+
+
+ORIENTATIONS = {t: _rotations(SHAPES[t]) for t in TYPES}
+
+
+def _solve_instance(board_rows, pieces):
+    """Return list of strings (packing) or None."""
+    h = len(board_rows)
+    w = len(board_rows[0]) if h else 0
+    n = h * w
+    blocked = 0
+    for r, row in enumerate(board_rows):
+        for c, ch in enumerate(row):
+            if ch == '#':
+                blocked |= 1 << (r * w + c)
+    # Remaining counts per type, and piece name indices per type (in
+    # input order). Names: 0-9 then A-J.
+    name_of = lambda idx: str(idx) if idx < 10 else chr(ord('A') + idx - 10)
+    counts = {}
+    names_by_type = {}
+    for idx, letter in enumerate(pieces):
+        counts[letter] = counts.get(letter, 0) + 1
+        names_by_type.setdefault(letter, []).append(idx)
+    used_name = {t: 0 for t in counts}  # next name index per type
+
+    # Precompute placements: cover[cell] = list of (type, mask).
+    cover = [[] for _ in range(n)]
+    for t, orients in ORIENTATIONS.items():
+        if t not in counts:
+            continue
+        for shape in orients:
+            sh = max(r for r, _ in shape)
+            sw = max(c for _, c in shape)
+            for r0 in range(h - sh):
+                for c0 in range(w - sw):
+                    mask = 0
+                    ok = True
+                    for dr, dc in shape:
+                        r, c = r0 + dr, c0 + dc
+                        if blocked >> (r * w + c) & 1:
+                            ok = False
+                            break
+                        mask |= 1 << (r * w + c)
+                    if ok:
+                        for dr, dc in shape:
+                            cover[(r0 + dr) * w + (c0 + dc)].append((t, mask))
+    assign = [-2] * n  # -2 blocked/free-undecided, -1 empty, else name idx
+    for r, row in enumerate(board_rows):
+        for c, ch in enumerate(row):
+            if ch == '#':
+                assign[r * w + c] = -2
+    sys.setrecursionlimit(10000)
+    full = (1 << n) - 1
+    nbr_mask = []
+    for r in range(h):
+        for c in range(w):
+            mm = 0
+            if r > 0:
+                mm |= 1 << ((r - 1) * w + c)
+            if r + 1 < h:
+                mm |= 1 << ((r + 1) * w + c)
+            if c > 0:
+                mm |= 1 << (r * w + c - 1)
+            if c + 1 < w:
+                mm |= 1 << (r * w + c + 1)
+            nbr_mask.append(mm)
+
+    def free_cells_mask(occ):
+        return (~occ) & full & ~blocked
+
+    def dfs(occ, remaining_pieces, remaining_free):
+        if remaining_pieces == 0:
+            return True
+        if remaining_free < 4 * remaining_pieces:
+            return False
+        # Pick free cell with fewest free neighbours (dead end first).
+        fm = free_cells_mask(occ)
+        best_cell = -1
+        best_deg = 99
+        m = fm
+        while m:
+            b = m & -m
+            m ^= b
+            cell = b.bit_length() - 1
+            deg = (fm & nbr_mask[cell]).bit_count()
+            if deg < best_deg:
+                best_deg = deg
+                best_cell = cell
+                if deg == 0:
+                    break
+        cell = best_cell
+        # Try placements covering the cell.
+        for t, mask in cover[cell]:
+            if counts[t] == 0 or mask & occ:
+                continue
+            counts[t] -= 1
+            occ2 = occ | mask
+            # record assignment
+            mm = mask
+            placed = []
+            while mm:
+                b = mm & -mm
+                mm ^= b
+                ci = b.bit_length() - 1
+                placed.append(ci)
+                assign[ci] = names_by_type[t][used_name[t]]
+            used_name[t] += 1
+            if dfs(occ2, remaining_pieces - 1, remaining_free - 4):
+                return True
+            used_name[t] -= 1
+            counts[t] += 1
+            for ci in placed:
+                assign[ci] = -2
+        # Leave the cell empty (only if room remains for all pieces).
+        if remaining_free - 1 >= 4 * remaining_pieces:
+            assign[cell] = -1
+            if dfs(occ | (1 << cell), remaining_pieces, remaining_free - 1):
+                return True
+            assign[cell] = -2
+        return False
+
+    if dfs(blocked, len(pieces), n - bin(blocked).count('1')):
+        out = []
+        for r in range(h):
+            row = []
+            for c in range(w):
+                v = assign[r * w + c]
+                if board_rows[r][c] == '#':
+                    row.append('#')
+                elif v >= 0:
+                    row.append(name_of(v))
+                else:
+                    row.append('.')
+            out.append(''.join(row))
+        return out
+    return None
+
+
+def solve_text(data):
+    lines = data.split('\n')
+    pos = 0
+    out = []
+    while pos < len(lines):
+        if not lines[pos].strip():
+            pos += 1
+            continue
+        parts = lines[pos].split()
+        pos += 1
+        if len(parts) != 3:
+            break
+        r, c, k = map(int, parts)
+        board = lines[pos:pos + r]
+        pos += r
+        pieces = lines[pos].split()
+        pos += 1
+        sol = _solve_instance(board, pieces)
+        if sol is None:
+            out.extend(['.' * c] * r)
+        else:
+            out.extend(sol)
+    return '\n'.join(out) + ('\n' if out else '')
+
+
+def main():
+    in_dir = os.environ.get('MAKEFUN_INPUT_DIR')
+    out_dir = os.environ.get('MAKEFUN_OUTPUT_DIR')
+    if in_dir and out_dir:
+        try:
+            names = sorted(n for n in os.listdir(in_dir) if n.endswith('.in'))
+        except OSError:
+            names = []
+        if names:
+            for name in names:
+                with open(os.path.join(in_dir, name), 'rb') as f:
+                    data = f.read().decode()
+                os.makedirs(out_dir, exist_ok=True)
+                with open(os.path.join(out_dir, name[:-3] + '.out'), 'w') as f:
+                    f.write(solve_text(data))
+            return
+    sys.stdout.write(solve_text(sys.stdin.read()))
+
+
+if __name__ == '__main__':
+    main()
