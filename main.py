@@ -126,6 +126,7 @@ def _solve_instance(board_rows, pieces):
 
     def dfs(occ, remaining_pieces, remaining_free):
         _bl = int.bit_length; _bc = int.bit_count; _nm = nbr_mask
+        _cnt = counts; _nbt = names_by_type; _un = used_name
         if remaining_pieces == 0:
             return True
         if remaining_free < 4 * remaining_pieces:
@@ -148,11 +149,11 @@ def _solve_instance(board_rows, pieces):
         cell = best_cell
         # Try placements covering the cell (impossible if no free neighbours).
         for t, mask in (cover[cell] if best_deg else ()):
-            if counts[t] == 0 or mask & occ:
+            if _cnt[t] == 0 or mask & occ:
                 continue
-            counts[t] -= 1
-            nm = names_by_type[t][used_name[t]]
-            used_name[t] += 1
+            _cnt[t] -= 1
+            nm = _nbt[t][_un[t]]
+            _un[t] += 1
             if dfs(occ | mask, remaining_pieces - 1, remaining_free - 4):
                 # success: stamp this placement only now
                 mm = mask
@@ -160,8 +161,8 @@ def _solve_instance(board_rows, pieces):
                     b = mm & -mm; mm ^= b
                     assign[_bl(b) - 1] = nm
                 return True
-            used_name[t] -= 1
-            counts[t] += 1
+            _un[t] -= 1
+            _cnt[t] += 1
         # Leave the cell empty (only if room remains for all pieces).
         if remaining_free - 1 >= 4 * remaining_pieces:
             if dfs(occ | (1 << cell), remaining_pieces, remaining_free - 1):
