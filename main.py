@@ -150,29 +150,22 @@ def _solve_instance(board_rows, pieces):
             if counts[t] == 0 or mask & occ:
                 continue
             counts[t] -= 1
-            occ2 = occ | mask
-            # record assignment
-            mm = mask
-            placed = []
-            while mm:
-                b = mm & -mm
-                mm ^= b
-                ci = b.bit_length() - 1
-                placed.append(ci)
-                assign[ci] = names_by_type[t][used_name[t]]
+            nm = names_by_type[t][used_name[t]]
             used_name[t] += 1
-            if dfs(occ2, remaining_pieces - 1, remaining_free - 4):
+            if dfs(occ | mask, remaining_pieces - 1, remaining_free - 4):
+                # success: stamp this placement only now
+                mm = mask
+                while mm:
+                    b = mm & -mm; mm ^= b
+                    assign[b.bit_length() - 1] = nm
                 return True
             used_name[t] -= 1
             counts[t] += 1
-            for ci in placed:
-                assign[ci] = -2
         # Leave the cell empty (only if room remains for all pieces).
         if remaining_free - 1 >= 4 * remaining_pieces:
-            assign[cell] = -1
             if dfs(occ | (1 << cell), remaining_pieces, remaining_free - 1):
+                assign[cell] = -1
                 return True
-            assign[cell] = -2
         return False
 
     if dfs(blocked, len(pieces), n - blocked.bit_count()):
