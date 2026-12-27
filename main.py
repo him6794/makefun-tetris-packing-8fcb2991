@@ -125,6 +125,7 @@ def _solve_instance(board_rows, pieces):
 
 
     def dfs(occ, remaining_pieces, remaining_free):
+        _bl = int.bit_length; _bc = int.bit_count; _nm = nbr_mask
         if remaining_pieces == 0:
             return True
         if remaining_free < 4 * remaining_pieces:
@@ -137,8 +138,8 @@ def _solve_instance(board_rows, pieces):
         while m:
             b = m & -m
             m ^= b
-            cell = b.bit_length() - 1
-            deg = (fm & nbr_mask[cell]).bit_count()
+            cell = _bl(b) - 1
+            deg = _bc(fm & _nm[cell])
             if deg < best_deg:
                 best_deg = deg
                 best_cell = cell
@@ -157,7 +158,7 @@ def _solve_instance(board_rows, pieces):
                 mm = mask
                 while mm:
                     b = mm & -mm; mm ^= b
-                    assign[b.bit_length() - 1] = nm
+                    assign[_bl(b) - 1] = nm
                 return True
             used_name[t] -= 1
             counts[t] += 1
