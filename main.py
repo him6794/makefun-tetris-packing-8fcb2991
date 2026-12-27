@@ -65,7 +65,16 @@ def _solve_instance(board_rows, pieces):
         names_by_type.setdefault(letter, []).append(idx)
     used_name = {t: 0 for t in counts}  # next name index per type
 
-    # Precompute placements: cover[cell] = list of (type, mask).
+    # Precompute placements via per-row bit patterns: cover[cell] =
+    # list of (type, mask). A placement is valid iff no row pattern
+    # overlaps a blocked row.
+    blocked_rows = []
+    for row in board_rows:
+        rm = 0
+        for c, ch in enumerate(row):
+            if ch == '#':
+                rm |= 1 << c
+        blocked_rows.append(rm)
     cover = [[] for _ in range(n)]
     for t, orients in ORIENTATIONS.items():
         if t not in counts:
@@ -73,19 +82,24 @@ def _solve_instance(board_rows, pieces):
         for shape in orients:
             sh = max(r for r, _ in shape)
             sw = max(c for _, c in shape)
+            by_row = {}
+            for dr, dc in shape:
+                by_row[dr] = by_row.get(dr, 0) | (1 << dc)
+            row_pats = tuple(sorted(by_row.items()))
             for r0 in range(h - sh):
                 for c0 in range(w - sw):
-                    mask = 0
                     ok = True
-                    for dr, dc in shape:
-                        r, c = r0 + dr, c0 + dc
-                        if blocked >> (r * w + c) & 1:
+                    for dr, bits in row_pats:
+                        if blocked_rows[r0 + dr] & (bits << c0):
                             ok = False
                             break
-                        mask |= 1 << (r * w + c)
-                    if ok:
-                        for dr, dc in shape:
-                            cover[(r0 + dr) * w + (c0 + dc)].append((t, mask))
+                    if not ok:
+                        continue
+                    mask = 0
+                    for dr, bits in row_pats:
+                        mask |= (bits << c0) << ((r0 + dr) * w)
+                    for dr, dc in shape:
+                        cover[(r0 + dr) * w + (c0 + dc)].append((t, mask))
     assign = [-2] * n  # -2 blocked/free-undecided, -1 empty, else name idx
     for r, row in enumerate(board_rows):
         for c, ch in enumerate(row):
