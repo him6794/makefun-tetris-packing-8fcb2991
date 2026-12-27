@@ -109,8 +109,6 @@ def _solve_instance(board_rows, pieces):
 
     not_blocked = full & ~blocked
 
-    def free_cells_mask(occ):
-        return (~occ) & not_blocked
 
     def dfs(occ, remaining_pieces, remaining_free):
         if remaining_pieces == 0:
@@ -118,7 +116,7 @@ def _solve_instance(board_rows, pieces):
         if remaining_free < 4 * remaining_pieces:
             return False
         # Pick free cell with fewest free neighbours (dead end first).
-        fm = free_cells_mask(occ)
+        fm = (~occ) & not_blocked
         best_cell = -1
         best_deg = 99
         m = fm
@@ -163,7 +161,7 @@ def _solve_instance(board_rows, pieces):
             assign[cell] = -2
         return False
 
-    if dfs(blocked, len(pieces), n - bin(blocked).count('1')):
+    if dfs(blocked, len(pieces), n - blocked.bit_count()):
         out = []
         for r in range(h):
             row = []
