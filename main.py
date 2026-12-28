@@ -58,12 +58,17 @@ def _solve_instance(board_rows, pieces):
     # Remaining counts per type, and piece name indices per type (in
     # input order). Names: 0-9 then A-J.
     name_of = lambda idx: str(idx) if idx < 10 else chr(ord('A') + idx - 10)
-    counts = {}
-    names_by_type = {}
+    _tids = {}
+    for _t in TYPES:
+        if any(_t == _p for _p in pieces):
+            _tids[_t] = len(_tids)
+    counts = [0] * len(_tids)
+    names_by_type = [[] for _ in _tids]
     for idx, letter in enumerate(pieces):
-        counts[letter] = counts.get(letter, 0) + 1
-        names_by_type.setdefault(letter, []).append(idx)
-    used_name = {t: 0 for t in counts}  # next name index per type
+        _tid = _tids[letter]
+        counts[_tid] += 1
+        names_by_type[_tid].append(idx)
+    used_name = [0] * len(_tids)  # next name index per type
 
     # Precompute placements via per-row bit patterns: cover[cell] =
     # list of (type, mask). A placement is valid iff no row pattern
@@ -77,7 +82,7 @@ def _solve_instance(board_rows, pieces):
         blocked_rows.append(rm)
     cover = [[] for _ in range(n)]
     for t, orients in ORIENTATIONS.items():
-        if t not in counts:
+        if t not in _tids:
             continue
         for shape in orients:
             sh = max(r for r, _ in shape)
@@ -99,7 +104,7 @@ def _solve_instance(board_rows, pieces):
                     for dr, bits in row_pats:
                         mask |= (bits << c0) << ((r0 + dr) * w)
                     for dr, dc in shape:
-                        cover[(r0 + dr) * w + (c0 + dc)].append((t, mask))
+                        cover[(r0 + dr) * w + (c0 + dc)].append((_tids[t], mask))
     assign = [-2] * n  # -2 blocked/free-undecided, -1 empty, else name idx
     for r, row in enumerate(board_rows):
         for c, ch in enumerate(row):
