@@ -144,7 +144,7 @@ def _solve_instance(board_rows, pieces):
             if deg < best_deg:
                 best_deg = deg
                 best_cell = cell
-                if deg == 0:
+                if deg <= 1:
                     break
         cell = best_cell
         # Try placements covering the cell (impossible if no free neighbours).
