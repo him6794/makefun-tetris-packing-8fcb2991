@@ -131,7 +131,7 @@ def _solve_instance(board_rows, pieces):
 
     def dfs(occ, remaining_pieces, remaining_free):
         _bl = int.bit_length; _bc = int.bit_count; _nm = nbr_mask
-        _cnt = counts; _nbt = names_by_type; _un = used_name
+        _cnt = counts; _nbt = names_by_type; _un = used_name; _cov = cover
         if remaining_pieces == 0:
             return True
         if remaining_free < 4 * remaining_pieces:
@@ -153,7 +153,7 @@ def _solve_instance(board_rows, pieces):
                     break
         cell = best_cell
         # Try placements covering the cell (impossible if no free neighbours).
-        for t, mask in (cover[cell] if best_deg else ()):
+        for t, mask in (_cov[cell] if best_deg else ()):
             if _cnt[t] == 0 or mask & occ:
                 continue
             _cnt[t] -= 1
